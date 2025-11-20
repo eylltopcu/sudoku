@@ -1,0 +1,1197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Responsive Sudoku Game</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Use Inter font and custom styles -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');
+
+        /* Default (Blue/White) Theme Variables */
+        :root {
+            --bg-color: #f0f4f8; 
+            --primary-color: #3b82f6; 
+            --secondary-color: #1e40af; 
+            --text-color: #1f2937; 
+            --highlight-color: #e0f2fe; 
+            --clue-bg: #eff6ff; 
+            --clue-text: #1f2937;
+            --error-color: #fef2f2; 
+            --error-border: #ef4444; 
+            --board-border: #4f46e5; 
+            --user-text: #1e40af; 
+        }
+        
+        /* Green/White Theme */
+        .theme-green-white {
+            --bg-color: #f7fee7; 
+            --primary-color: #84cc16; 
+            --secondary-color: #365314; 
+            --text-color: #16a34a; 
+            --highlight-color: #ecfccb; 
+            --clue-bg: #f0f9ff; 
+            --clue-text: #052e16; 
+            --error-color: #fef2f2;
+            --error-border: #ef4444;
+            --board-border: #4ade80; 
+            --user-text: #166534; 
+        }
+
+        /* Dark Mode Theme */
+        .theme-dark {
+            --bg-color: #1f2937; 
+            --primary-color: #60a5fa; 
+            --secondary-color: #d1d5db; 
+            --text-color: #a4a4a4; 
+            --highlight-color: #374151; 
+            --clue-bg: #374151;
+            --clue-text: #f3f4f6;
+            --error-color: #450a0a; 
+            --error-border: #dc2626; 
+            --board-border: #60a5fa;
+            --user-text: #93c5fd; 
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            transition: background-color 0.3s;
+        }
+
+        .sudoku-board-container {
+            /* Use Flex to manage 9 rows */
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* The row element inside the container */
+        .sudoku-row {
+            display: flex;
+            width: 100%;
+        }
+
+        /* Cell base styling */
+        .sudoku-cell {
+            box-sizing: border-box;
+            width: calc(100% / 9);
+            height: 0;
+            padding-bottom: calc(97% / 9); 
+            position: relative;
+            /* Thin border on all sides for separating cells */
+            border: 1px solid var(--secondary-color); 
+            border-left: none; /* Control borders more precisely below */
+            border-top: none;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        /* Fix 1: Ensure left/top borders are applied to the first cells */
+        .sudoku-row .sudoku-cell:first-child { border-left: 1px solid var(--secondary-color); }
+        .sudoku-board-container .sudoku-row:first-child .sudoku-cell { border-top: 1px solid var(--secondary-color); }
+        
+        /* Fix 2: Apply THICK borders using attribute selectors for stability */
+        /* Columns: indices 2 and 5 */
+        .sudoku-cell[data-col="2"],
+        .sudoku-cell[data-col="5"] {
+            border-right: 4px solid var(--board-border);
+        }
+        
+        /* Rows: indices 2 and 5 (applies thick border to all cells in the row) */
+        .sudoku-row[data-row="2"] .sudoku-cell,
+        .sudoku-row[data-row="5"] .sudoku-cell {
+            border-bottom: 4px solid var(--board-border);
+        }
+
+        /* Input styling */
+        .sudoku-cell input {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            font-size: clamp(1rem, 4vw, 2rem);
+            font-weight: 600;
+            border: none;
+            outline: none;
+            background-color: transparent;
+            z-index: 10;
+        }
+
+        /* Initial clue text/background */
+        .initial-clue {
+            color: var(--clue-text) !important;
+            font-weight: 800 !important;
+            background-color: var(--clue-bg) !important;
+        }
+        
+        /* User-entered number text */
+        .user-input {
+            color: var(--user-text) !important;
+        }
+
+        /* Error state */
+        .error {
+            background-color: var(--error-color) !important;
+            border-color: var(--error-border) !important;
+        }
+        
+        /* Focus state */
+        .focused {
+            background-color: var(--highlight-color) !important; 
+        }
+
+        /* Number Picker Container Fix: make the buttons take up less space */
+        .picker-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            /* 4 rows: 3 for 1-9, 1 for Clear */
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(4, minmax(0, 1fr)); 
+            display: grid; 
+            gap: 0; 
+            background-color: var(--bg-color);
+            z-index: 30;
+            box-sizing: border-box;
+            border-radius: 4px;
+            padding: 1px; 
+        }
+        .picker-button {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: clamp(0.5rem, 1.5vw, 1rem); 
+            font-weight: 700;
+            color: var(--primary-color);
+            background-color: var(--highlight-color);
+            border: none; 
+            transition: background-color 0.1s;
+            cursor: pointer;
+            line-height: 1; 
+        }
+        .picker-button:hover {
+            background-color: color-mix(in srgb, var(--primary-color) 20%, var(--highlight-color));
+        }
+        .picker-button-clear {
+             grid-row: 4;
+             grid-column: 1 / span 3;
+             font-size: clamp(0.6rem, 2vw, 1.2rem);
+             background-color: #fca5a5 !important; 
+             color: #dc2626 !important; 
+        }
+
+        /* Utility classes for theme variables */
+        .theme-text {
+            color: var(--text-color);
+        }
+        .theme-title {
+            color: var(--secondary-color);
+        }
+        .theme-timer-bg {
+             background-color: var(--clue-bg);
+             color: var(--clue-text);
+        }
+        
+    </style>
+</head>
+<body class="min-h-screen flex items-start pt-12 justify-center p-4">
+
+    <!-- Firebase SDKs (Required setup) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global variables provided by the environment (required)
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let app, db, auth;
+
+        window.auth = null;
+
+        if (Object.keys(firebaseConfig).length > 0) {
+            app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+            window.db = db;
+            window.auth = auth;
+            window.onAuthStateChanged = onAuthStateChanged; 
+
+            // Authentication logic
+            async function authenticate() {
+                try {
+                    if (initialAuthToken) {
+                        await signInWithCustomToken(auth, initialAuthToken);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                } catch (error) {
+                    console.error("Firebase Auth Error:", error);
+                }
+            }
+            authenticate();
+        } else {
+            console.warn("Firebase configuration not found. Running without persistence features.");
+        }
+    </script>
+    
+    <!-- Main Sudoku Container -->
+    <div class="w-full max-w-lg bg-white rounded-2xl shadow-2xl p-6 md:p-8">
+        <h1 class="text-4xl font-extrabold theme-title text-center mb-4 transition-colors duration-300">Sudoku Challenge</h1>
+
+        <!-- Top Controls: Difficulty (Centered), Pause/Settings (Right), Timer (Centered) -->
+        <div class="flex flex-col items-center mb-4">
+            
+            <!-- Row 1: Difficulty and Right Controls -->
+            <div class="flex justify-between w-full mb-2 items-center">
+                <!-- Left Padding Placeholder (for balanced centering of difficulty) -->
+                <div class="flex-1 hidden sm:block"></div> 
+                
+                <!-- Difficulty Buttons (Centered) -->
+                <div class="flex space-x-1 sm:space-x-2 justify-center">
+                    <button data-clues="35" class="difficulty-btn bg-green-500 hover:bg-green-600 text-white px-2 py-1 text-xs font-semibold rounded-full transition ring-4 ring-offset-2 ring-yellow-500">Easy</button>
+                    <button data-clues="28" class="difficulty-btn bg-yellow-500 hover:bg-yellow-600 text-white px-2 py-1 text-xs font-semibold rounded-full transition">Medium</button>
+                    <button data-clues="20" class="difficulty-btn bg-red-500 hover:bg-red-600 text-white px-2 py-1 text-xs font-semibold rounded-full transition">Hard</button>
+                </div>
+                
+                <!-- Pause/Settings (Right) -->
+                <div class="flex-1 flex justify-end space-x-2">
+                    <button id="pause-btn" class="bg-gray-200 hover:bg-gray-300 text-gray-700 w-8 h-8 rounded-full text-lg font-semibold transition flex items-center justify-center shadow-sm">
+                        <span id="pause-icon" class="leading-none">⏸️</span>
+                    </button>
+                    <button id="settings-btn" class="bg-gray-200 hover:bg-gray-300 text-gray-700 w-8 h-8 rounded-full text-lg font-semibold transition flex items-center justify-center shadow-sm">
+                        <span class="leading-none">⚙️</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Row 2: Timer (Perfectly Centered) -->
+            <div id="timer" class="text-xl font-mono font-bold px-3 py-1 rounded-lg theme-timer-bg transition-colors duration-300 shadow-inner mt-2">
+                00:00
+            </div>
+        </div>
+
+        <!-- User Info -->
+        <div id="user-info" class="text-xs text-gray-500 text-center mb-4">
+            <span class="font-medium">User ID: </span>
+            <span id="user-id">Authenticating...</span>
+        </div>
+
+        <!-- Sudoku Board Grid (Fixed aspect ratio container) -->
+        <div id="sudoku-board" class="sudoku-board-container aspect-square w-full mx-auto relative border-4 rounded-lg overflow-hidden transition-colors duration-300" 
+             style="border-color: var(--board-border);">
+            <!-- Cells will be generated here by JavaScript -->
+        </div>
+
+        <!-- Main Controls -->
+        <div class="mt-8 flex flex-col items-center space-y-4">
+            <div class="flex w-full justify-center space-x-2">
+                <button id="undo-btn" class="flex-1 px-4 py-2 bg-gray-400 text-white font-semibold rounded-lg shadow-md hover:bg-gray-500 transition duration-150 transform disabled:opacity-50 disabled:cursor-not-allowed">
+                    Undo
+                </button>
+                <button id="redo-btn" class="flex-1 px-4 py-2 bg-gray-400 text-white font-semibold rounded-lg shadow-md hover:bg-gray-500 transition duration-150 transform disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                    Redo
+                </button>
+            </div>
+
+            <div class="flex w-full justify-center space-x-4">
+                <button id="new-game-btn" class="flex-1 px-6 py-3 bg-indigo-600 text-white font-semibold rounded-lg shadow-md hover:bg-indigo-700 transition duration-150 transform hover:scale-[1.02]"
+                style="background-color: var(--primary-color);">
+                    New Puzzle
+                </button>
+                <button id="hint-btn" class="flex-1 px-6 py-3 bg-sky-500 text-white font-semibold rounded-lg shadow-md hover:bg-sky-600 transition duration-150 transform hover:scale-[1.02]"
+                style="background-color: color-mix(in srgb, var(--primary-color) 70%, white);">
+                    Get Hint (<span id="hint-count">3</span>)
+                </button>
+                <button id="check-btn" class="flex-1 px-6 py-3 bg-green-500 text-white font-semibold rounded-lg shadow-md hover:bg-green-600 transition duration-150 transform hover:scale-[1.02]"
+                style="background-color: color-mix(in srgb, var(--primary-color) 40%, white);">
+                    Check
+                </button>
+            </div>
+            <div id="status-message" class="text-lg font-medium text-gray-700 mt-4 theme-text transition-colors duration-300">
+                Ready to play! Select a difficulty.
+            </div>
+        </div>
+
+    </div>
+
+    <!-- General Purpose Modal (Victory/Alerts) -->
+    <div id="game-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-xl shadow-2xl p-8 max-w-sm w-full text-center">
+            <h2 id="modal-title" class="text-3xl font-bold text-indigo-700 mb-4 theme-title"></h2>
+            <p id="modal-body" class="text-gray-600 mb-6 theme-text"></p>
+            <button id="modal-close-btn" class="px-6 py-2 bg-indigo-600 text-white font-semibold rounded-lg hover:bg-indigo-700 transition"
+            style="background-color: var(--primary-color);">
+                Got It!
+            </button>
+        </div>
+    </div>
+    
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-xl shadow-2xl p-8 max-w-lg w-full">
+            <h2 class="text-3xl font-bold text-indigo-700 mb-6 theme-title text-center">Game Settings</h2>
+            
+            <h3 class="text-xl font-semibold theme-text mb-3">Color Themes</h3>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <!-- Theme 1: Blue/White -->
+                <button data-theme="theme-default" class="theme-select-btn p-4 rounded-lg border-4 border-transparent hover:border-indigo-500 transition duration-200 bg-blue-50 text-blue-800 shadow-md">
+                    <div class="font-bold text-lg">Default (Blue)</div>
+                    <div class="text-xs">Bright and classic look.</div>
+                </button>
+                <!-- Theme 2: Green/White -->
+                <button data-theme="theme-green-white" class="theme-select-btn p-4 rounded-lg border-4 border-transparent hover:border-green-500 transition duration-200 bg-lime-50 text-green-700 shadow-md">
+                    <div class="font-bold text-lg">Minty Green</div>
+                    <div class="text-xs">A relaxed, organic feel.</div>
+                </button>
+                <!-- Theme 3: Dark Mode -->
+                <button data-theme="theme-dark" class="theme-select-btn p-4 rounded-lg border-4 border-transparent hover:border-yellow-300 transition duration-200 bg-gray-800 text-gray-100 shadow-md">
+                    <div class="font-bold text-lg">Dark Mode</div>
+                    <div class="text-xs">High contrast for night play.</div>
+                </button>
+            </div>
+            
+            <div class="flex justify-center mt-8">
+                <button id="settings-close-btn" class="px-6 py-2 text-white font-semibold rounded-lg hover:opacity-90 transition"
+                style="background-color: var(--primary-color);">
+                    Resume Game
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <script>
+        // --- Core Sudoku Logic & Game State ---
+        const GRID_SIZE = 9;
+        const BOX_SIZE = 3;
+
+        let solutionGrid = []; 
+        let puzzleGrid = [];   
+        let cluesToKeep = 35; 
+        let hintsRemaining = 3;
+        let selectedCell = null; 
+
+        // Undo/Redo State Management
+        let historyStack = [];
+        let historyIndex = -1;
+
+        // Timer State Management
+        let timerId = null;
+        let startTime = 0;
+        let timeElapsed = 0;
+        let timerRunning = false;
+        let firstMoveMade = false;
+        let isPaused = false;
+
+        // --- DOM Elements ---
+        const boardEl = document.getElementById('sudoku-board');
+        const statusEl = document.getElementById('status-message');
+        const newGameBtn = document.getElementById('new-game-btn');
+        const checkBtn = document.getElementById('check-btn');
+        const hintBtn = document.getElementById('hint-btn');
+        const hintCountEl = document.getElementById('hint-count');
+        const difficultyBtns = document.querySelectorAll('.difficulty-btn');
+        const undoBtn = document.getElementById('undo-btn');
+        const redoBtn = document.getElementById('redo-btn');
+        const timerEl = document.getElementById('timer');
+        const settingsBtn = document.getElementById('settings-btn');
+        const pauseBtn = document.getElementById('pause-btn');
+        const pauseIconEl = document.getElementById('pause-icon');
+
+        // Modal elements
+        const gameModalEl = document.getElementById('game-modal');
+        const modalTitleEl = document.getElementById('modal-title');
+        const modalBodyEl = document.getElementById('modal-body');
+        const modalCloseBtn = document.getElementById('modal-close-btn');
+        const settingsModalEl = document.getElementById('settings-modal');
+        const settingsCloseBtn = document.getElementById('settings-close-btn');
+        const themeSelectBtns = document.querySelectorAll('.theme-select-btn');
+
+
+        // --- Core Sudoku Logic (Implementation of utility functions) ---
+
+        function shuffle(a) {
+            for (let i = a.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [a[i], a[j]] = [a[j], a[i]];
+            }
+        }
+
+        function isSafe(grid, row, col, num) {
+            for (let i = 0; i < GRID_SIZE; i++) {
+                if (grid[row][i] === num || grid[i][col] === num) return false;
+            }
+            const startRow = row - row % BOX_SIZE;
+            const startCol = col - col % BOX_SIZE;
+            for (let i = 0; i < BOX_SIZE; i++) {
+                for (let j = 0; j < BOX_SIZE; j++) {
+                    if (grid[startRow + i][startCol + j] === num) return false;
+                }
+            }
+            return true;
+        }
+
+        function findEmpty(grid) {
+            for (let i = 0; i < GRID_SIZE; i++) {
+                for (let j = 0; j < GRID_SIZE; j++) {
+                    if (grid[i][j] === 0) return { row: i, col: j, empty: true };
+                }
+            }
+            return { empty: false };
+        }
+
+        function fillGrid(grid) {
+            const { row, col, empty } = findEmpty(grid);
+            if (!empty) return true;
+
+            const numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+            shuffle(numbers);
+
+            for (const num of numbers) {
+                if (isSafe(grid, row, col, num)) {
+                    grid[row][col] = num;
+                    if (fillGrid(grid)) return true;
+                    grid[row][col] = 0;
+                }
+            }
+            return false;
+        }
+
+        function generateSolution() {
+            const grid = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(0));
+            fillGrid(grid);
+            return grid;
+        }
+
+        function createPuzzle(solvedGrid, cluesToKeep) {
+            const grid = solvedGrid.map(row => [...row]); // Deep copy
+            let cells = [];
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    cells.push({ r, c });
+                }
+            }
+            shuffle(cells);
+
+            let cluesLeft = GRID_SIZE * GRID_SIZE;
+
+            for (const { r, c } of cells) {
+                if (cluesLeft > cluesToKeep) {
+                    grid[r][c] = 0; // Remove the number
+                    cluesLeft--;
+                }
+            }
+            return grid;
+        }
+        
+        // --- Timer Functions ---
+
+        function formatTime(seconds) {
+            const minutes = Math.floor(seconds / 60);
+            const remainingSeconds = seconds % 60;
+            const pad = (num) => num.toString().padStart(2, '0');
+            return `${pad(minutes)}:${pad(remainingSeconds)}`;
+        }
+
+        function updateTimer() {
+            if (!timerRunning) return;
+            const now = Date.now();
+            timeElapsed = Math.floor((now - startTime) / 1000);
+            timerEl.textContent = formatTime(timeElapsed);
+        }
+
+        function startTimer() {
+            if (timerRunning) return;
+            timerRunning = true;
+            startTime = Date.now() - timeElapsed * 1000;
+            timerId = setInterval(updateTimer, 1000);
+            pauseIconEl.textContent = '⏸️';
+            isPaused = false;
+            updateBoardInteraction();
+        }
+
+        function stopTimer() {
+            if (timerId) {
+                clearInterval(timerId);
+                timerRunning = false;
+            }
+        }
+
+        function pauseGame() {
+            if (timerRunning) {
+                stopTimer();
+                pauseIconEl.textContent = '▶️';
+                isPaused = true;
+            }
+            updateBoardInteraction();
+        }
+        
+        function togglePause() {
+            if (isPaused) {
+                resumeGame();
+            } else {
+                pauseGame();
+            }
+        }
+
+        function showSettingsModal() {
+            // Pause game if running before showing settings
+            if (timerRunning) {
+                pauseGame();
+            }
+            settingsModalEl.classList.remove('hidden');
+            settingsModalEl.classList.add('flex');
+            boardEl.style.pointerEvents = 'none'; // Disable board interaction
+        }
+
+        function resumeGame() {
+            if (isPaused && firstMoveMade) {
+                startTimer();
+            }
+            settingsModalEl.classList.add('hidden');
+            settingsModalEl.classList.remove('flex');
+            boardEl.style.pointerEvents = 'auto'; // Re-enable board interaction
+            isPaused = false;
+            if (timerRunning) pauseIconEl.textContent = '⏸️';
+            updateBoardInteraction();
+        }
+
+        function resetTimer() {
+            stopTimer();
+            timeElapsed = 0;
+            timerEl.textContent = '00:00';
+            firstMoveMade = false;
+            pauseIconEl.textContent = '⏸️';
+            isPaused = false;
+        }
+
+        // --- History Management (Undo/Redo) ---
+        function saveState(r, c, oldValue, newValue, isHint = false) {
+            if (oldValue === newValue) return;
+
+            if (historyIndex < historyStack.length - 1) {
+                historyStack = historyStack.slice(0, historyIndex + 1);
+            }
+
+            const move = { r, c, oldValue, newValue, isHint };
+            historyStack.push(move);
+            historyIndex++;
+            updateUndoRedoButtons();
+        }
+
+        function applyMove(r, c, value, isHint) {
+            puzzleGrid[r][c] = value;
+            const cellEl = boardEl.querySelector(`[data-row='${r}'][data-col='${c}']`);
+            const inputEl = cellEl.querySelector('input');
+            
+            inputEl.value = value === 0 ? '' : value;
+
+            // Update styling and properties for hints
+            if (isHint) {
+                if (value !== 0) {
+                    inputEl.readOnly = true;
+                    inputEl.classList.add('bg-sky-100', 'font-extrabold', 'initial-clue');
+                    inputEl.classList.remove('user-input');
+                } else {
+                    inputEl.readOnly = false;
+                    inputEl.classList.remove('bg-sky-100', 'font-extrabold', 'initial-clue');
+                    inputEl.classList.add('user-input');
+                }
+            }
+            
+            clearErrors();
+            checkErrors(false);
+            checkForGameCompletion();
+        }
+
+        function undo() {
+            if (historyIndex >= 0 && !isPaused) {
+                const move = historyStack[historyIndex];
+                applyMove(move.r, move.c, move.oldValue, move.isHint);
+
+                if (move.isHint && move.newValue !== 0) {
+                    hintsRemaining++;
+                    hintCountEl.textContent = hintsRemaining;
+                    hintBtn.disabled = false;
+                }
+
+                historyIndex--;
+                updateUndoRedoButtons();
+            }
+        }
+
+        function redo() {
+            if (historyIndex < historyStack.length - 1 && !isPaused) {
+                historyIndex++;
+                const move = historyStack[historyIndex];
+                applyMove(move.r, move.c, move.newValue, move.isHint);
+                
+                if (move.isHint && move.newValue !== 0) {
+                    hintsRemaining--;
+                    hintCountEl.textContent = hintsRemaining;
+                    if (hintsRemaining <= 0) hintBtn.disabled = true;
+                }
+
+                updateUndoRedoButtons();
+            }
+        }
+
+        function updateUndoRedoButtons() {
+            undoBtn.disabled = historyIndex < 0 || isPaused;
+            redoBtn.disabled = historyIndex >= historyStack.length - 1 || isPaused;
+        }
+
+        // --- Cell Update and Validation ---
+
+        function updateCell(r, c, newValue, isHint = false) {
+            const oldValue = puzzleGrid[r][c];
+            if (oldValue === newValue) return;
+            if (isPaused) return; 
+
+            if (!firstMoveMade && newValue !== 0) {
+                startTimer();
+                firstMoveMade = true;
+            }
+
+            saveState(r, c, oldValue, newValue, isHint);
+            applyMove(r, c, newValue, isHint);
+        }
+
+        function clearErrors() {
+            boardEl.querySelectorAll('.sudoku-cell').forEach(cell => {
+                cell.classList.remove('error');
+            });
+            statusEl.textContent = 'Enter numbers from 1 to 9.';
+            statusEl.classList.remove('text-red-600', 'text-green-600');
+            statusEl.classList.add('theme-text');
+        }
+
+        function checkErrors(checkSolution = true) {
+            const checkConflict = (cells) => {
+                const valueSet = new Set();
+                const conflictValues = new Set();
+                cells.forEach(val => {
+                    if (val !== 0) {
+                        if (valueSet.has(val)) {
+                            conflictValues.add(val);
+                        }
+                        valueSet.add(val);
+                    }
+                });
+                return Array.from(conflictValues);
+            };
+
+            let hasError = false;
+            const errorCells = new Set();
+
+            const markError = (r, c) => {
+                errorCells.add(`${r}-${c}`);
+                hasError = true;
+            };
+
+            for (let i = 0; i < GRID_SIZE; i++) {
+                const rowConflicts = checkConflict(puzzleGrid[i]);
+                if (rowConflicts.length > 0) {
+                    for (let j = 0; j < GRID_SIZE; j++) {
+                        if (rowConflicts.includes(puzzleGrid[i][j])) markError(i, j);
+                    }
+                }
+                const colConflicts = checkConflict(puzzleGrid.map(row => row[i]));
+                if (colConflicts.length > 0) {
+                    for (let j = 0; j < GRID_SIZE; j++) {
+                        if (colConflicts.includes(puzzleGrid[j][i])) markError(j, i);
+                    }
+                }
+            }
+
+            for (let boxRow = 0; boxRow < BOX_SIZE; boxRow++) {
+                for (let boxCol = 0; boxCol < BOX_SIZE; boxCol++) {
+                    const boxValues = [];
+                    const boxCoords = [];
+                    for (let r = 0; r < BOX_SIZE; r++) {
+                        for (let c = 0; c < BOX_SIZE; c++) {
+                            const actualR = boxRow * BOX_SIZE + r;
+                            const actualC = boxCol * BOX_SIZE + c;
+                            boxValues.push(puzzleGrid[actualR][actualC]);
+                            boxCoords.push({ r: actualR, c: actualC });
+                        }
+                    }
+                    const boxConflicts = checkConflict(boxValues);
+                    if (boxConflicts.length > 0) {
+                        for (let i = 0; i < boxValues.length; i++) {
+                            if (boxConflicts.includes(boxValues[i])) markError(boxCoords[i].r, boxCoords[i].c);
+                        }
+                    }
+                }
+            }
+
+            boardEl.querySelectorAll('.sudoku-cell').forEach(cell => {
+                const r = parseInt(cell.dataset.row);
+                const c = parseInt(cell.dataset.col);
+                if (errorCells.has(`${r}-${c}`)) {
+                    cell.classList.add('error');
+                }
+            });
+
+            if (checkSolution && !hasError) {
+                for (let r = 0; r < GRID_SIZE; r++) {
+                    for (let c = 0; c < GRID_SIZE; c++) {
+                        const val = puzzleGrid[r][c];
+                        const inputEl = boardEl.querySelector(`[data-row='${r}'][data-col='${c}'] input`);
+                        if (val !== 0 && inputEl.dataset.initial === 'false' && val !== solutionGrid[r][c]) {
+                            markError(r, c);
+                        }
+                    }
+                }
+            }
+
+            if (hasError) {
+                statusEl.textContent = 'Errors found (Red cells). Check conflicts/incorrect numbers.';
+                statusEl.classList.remove('theme-text', 'text-green-600');
+                statusEl.classList.add('text-red-600');
+            } else if (checkSolution) {
+                statusEl.textContent = 'Puzzle is currently correct! Keep going.';
+                statusEl.classList.remove('theme-text', 'text-red-600');
+                statusEl.classList.add('text-green-600');
+            }
+
+            return !hasError;
+        }
+
+        function checkForGameCompletion() {
+            const isFilled = puzzleGrid.every(row => row.every(val => val !== 0));
+
+            if (isFilled) {
+                const isCorrect = puzzleGrid.every((row, r) =>
+                    row.every((val, c) => val === solutionGrid[r][c])
+                );
+
+                if (isCorrect) {
+                    stopTimer();
+                    statusEl.textContent = `VICTORY! Solved in ${timerEl.textContent}!`;
+                    statusEl.classList.remove('theme-text', 'text-red-600');
+                    statusEl.classList.add('text-green-600');
+                    checkBtn.disabled = true;
+                    hintBtn.disabled = true;
+                    showModal('Victory!', `Congratulations! You solved the puzzle in a time of ${timerEl.textContent}.`);
+                } else {
+                    clearErrors();
+                    checkErrors(true);
+                    statusEl.textContent = 'The board is full, but still contains errors (Red cells).';
+                    statusEl.classList.add('text-red-600');
+                }
+            }
+        }
+
+        // --- UI Rendering and Interaction ---
+
+        function renderBoard() {
+            boardEl.innerHTML = '';
+            
+            // Loop for 9 rows
+            for (let r = 0; r < GRID_SIZE; r++) {
+                const rowEl = document.createElement('div');
+                // Use new CSS class and data attribute for the row
+                rowEl.className = `sudoku-row flex`;
+                rowEl.dataset.row = r; 
+
+                // Loop for 9 cells per row
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const cellEl = document.createElement('div');
+                    // Use new CSS class and data attributes for the cell
+                    cellEl.className = `sudoku-cell relative flex items-center justify-center`;
+                    cellEl.dataset.row = r;
+                    cellEl.dataset.col = c;
+                    const value = puzzleGrid[r][c];
+
+                    const inputEl = document.createElement('input');
+                    inputEl.type = 'text';
+                    inputEl.maxLength = 1;
+                    inputEl.value = value === 0 ? '' : value;
+                    inputEl.dataset.initial = value !== 0;
+
+                    if (value !== 0) {
+                        // Clue or Hint cell
+                        inputEl.classList.add('cursor-default', 'initial-clue');
+                        inputEl.readOnly = true;
+                    } else {
+                        // User cell: editable
+                        inputEl.classList.add('user-input', 'font-medium', 'text-center', 'focus:ring-2', 'focus:ring-indigo-500');
+                        inputEl.readOnly = true; 
+                        inputEl.addEventListener('click', handleCellClick);
+                        inputEl.addEventListener('input', handleCellKeyboardInput);
+                        inputEl.addEventListener('focus', handleCellFocus);
+                        inputEl.addEventListener('blur', handleCellBlur);
+                        inputEl.dataset.initial = 'false';
+                    }
+
+                    cellEl.appendChild(inputEl);
+                    rowEl.appendChild(cellEl);
+                }
+                boardEl.appendChild(rowEl);
+            }
+            statusEl.textContent = 'Enter numbers from 1 to 9.';
+            checkBtn.disabled = isPaused;
+            hintBtn.disabled = hintsRemaining <= 0 || isPaused;
+            hintCountEl.textContent = hintsRemaining;
+            updateUndoRedoButtons();
+            updateBoardInteraction();
+            
+            if(selectedCell) {
+                const {r, c} = selectedCell;
+                boardEl.querySelector(`[data-row='${r}'][data-col='${c}']`).classList.add('focused');
+            }
+        }
+
+        function clearSelection() {
+            boardEl.querySelectorAll('.sudoku-cell').forEach(cell => {
+                cell.classList.remove('focused');
+                cell.querySelector('.picker-container')?.remove();
+            });
+            selectedCell = null;
+        }
+
+        function createPicker(cellEl) {
+            const picker = document.createElement('div');
+            picker.className = 'picker-container';
+            picker.addEventListener('mousedown', (e) => e.stopPropagation());
+
+            // 1 through 9 buttons
+            for (let i = 1; i <= 9; i++) {
+                const btn = document.createElement('button');
+                btn.className = 'picker-button';
+                btn.textContent = i;
+                btn.dataset.value = i;
+                btn.addEventListener('click', (e) => handlePickerSelection(cellEl, parseInt(e.target.dataset.value)));
+                picker.appendChild(btn);
+            }
+
+            // Clear button (X) spans the bottom row
+            const clearBtn = document.createElement('button');
+            clearBtn.className = 'picker-button picker-button-clear';
+            clearBtn.textContent = 'X';
+            clearBtn.addEventListener('click', () => handlePickerSelection(cellEl, 0));
+            picker.appendChild(clearBtn); // Total of 10 buttons in a 4x3 grid structure
+
+            cellEl.appendChild(picker);
+        }
+
+        function handleCellClick(event) {
+            if (isPaused) return;
+
+            const inputEl = event.target;
+            const cellEl = inputEl.parentNode;
+
+            const r = parseInt(cellEl.dataset.row);
+            const c = parseInt(cellEl.dataset.col);
+            const isInitialClue = inputEl.dataset.initial === 'true';
+
+            if (isInitialClue) {
+                clearSelection();
+                return; 
+            }
+
+            // If a cell is already selected, click acts as a toggle/deselect
+            if (selectedCell && selectedCell.r === r && selectedCell.c === c) {
+                 clearSelection();
+                 return;
+            }
+
+            clearSelection();
+            selectedCell = { r, c, element: cellEl };
+            cellEl.classList.add('focused');
+            
+            // Allow immediate keyboard input on focused cell
+            inputEl.readOnly = false;
+            inputEl.focus(); 
+            
+            // Show picker for touch/mouse selection
+            createPicker(cellEl);
+        }
+
+        function handlePickerSelection(cellEl, value) {
+            const r = parseInt(cellEl.dataset.row);
+            const c = parseInt(cellEl.dataset.col);
+            
+            updateCell(r, c, value);
+            
+            clearSelection();
+        }
+
+        function handleCellKeyboardInput(event) {
+            if (isPaused) return;
+
+            const input = event.target;
+            const cellEl = input.parentNode;
+            let value = input.value.trim();
+            const r = parseInt(cellEl.dataset.row);
+            const c = parseInt(cellEl.dataset.col);
+
+            // Sanitize input
+            if (value && !/^[1-9]$/.test(value)) {
+                input.value = '';
+                value = '';
+            } 
+            
+            const num = value === '' ? 0 : parseInt(value);
+            updateCell(r, c, num);
+            
+            // After entering, make it read-only again and blur to hide picker/focus styling
+            input.readOnly = true;
+            input.blur();
+        }
+
+        function handleCellFocus(event) {
+            const input = event.target;
+            const r = parseInt(input.parentNode.dataset.row);
+            const c = parseInt(input.parentNode.dataset.col);
+
+            const allInputs = boardEl.querySelectorAll('input');
+            const startRow = r - r % BOX_SIZE;
+            const startCol = c - c % BOX_SIZE;
+
+            allInputs.forEach(cellInput => {
+                const cellR = parseInt(cellInput.parentNode.dataset.row);
+                const cellC = parseInt(cellInput.parentNode.dataset.col);
+
+                const isSameRow = cellR === r;
+                const isSameCol = cellC === c;
+                const isSameBox = (
+                    cellR >= startRow && cellR < startRow + BOX_SIZE &&
+                    cellC >= startCol && cellC < startCol + BOX_SIZE
+                );
+
+                if (isSameRow || isSameCol || isSameBox) {
+                    if (!cellInput.parentNode.classList.contains('error')) {
+                        cellInput.parentNode.style.backgroundColor = 'var(--highlight-color)'; 
+                    }
+                }
+            });
+        }
+        
+        function handleCellBlur(event) {
+            const input = event.target;
+            // Return input to readOnly status after losing focus
+            input.readOnly = true; 
+
+            const allCells = boardEl.querySelectorAll('.sudoku-cell');
+            allCells.forEach(cell => {
+                if (!cell.classList.contains('error') && !cell.classList.contains('focused')) {
+                    cell.style.backgroundColor = 'transparent';
+                }
+            });
+        }
+
+        function showModal(title, message) {
+            modalTitleEl.textContent = title;
+            modalBodyEl.textContent = message;
+            gameModalEl.classList.remove('hidden');
+            gameModalEl.classList.add('flex');
+            boardEl.style.pointerEvents = 'none';
+            stopTimer(); 
+        }
+
+        function hideModal(modalEl) {
+            modalEl.classList.add('hidden');
+            modalEl.classList.remove('flex');
+            boardEl.style.pointerEvents = 'auto';
+            if (firstMoveMade && !isPaused) startTimer(); 
+            updateBoardInteraction();
+        }
+
+        // --- Hint System Logic (Targeted) ---
+
+        function handleHint() {
+            if (isPaused) return;
+
+            if (!selectedCell || puzzleGrid[selectedCell.r][selectedCell.c] !== 0) {
+                showModal('Selection Required', 'Please click on an **empty** box where you would like to receive a hint.');
+                return;
+            }
+
+            const r = selectedCell.r;
+            const c = selectedCell.c;
+            
+            if (hintsRemaining <= 0) {
+                showModal('No Hints Left', 'You have used all your hints.');
+                return;
+            }
+
+            const correctValue = solutionGrid[r][c];
+            updateCell(r, c, correctValue, true); 
+
+            hintsRemaining--;
+            hintCountEl.textContent = hintsRemaining;
+            if (hintsRemaining <= 0) {
+                hintBtn.disabled = true;
+            }
+
+            statusEl.textContent = `Hint applied! Correct value ${correctValue} placed.`;
+            clearSelection();
+        }
+
+        // --- Theme Application ---
+
+        function applyTheme(themeName) {
+            const body = document.body;
+            body.className = body.className.split(' ').filter(c => !c.startsWith('theme-')).join(' ');
+            if (themeName !== 'theme-default') {
+                body.classList.add(themeName);
+            }
+            localStorage.setItem('sudokuTheme', themeName);
+
+            themeSelectBtns.forEach(btn => {
+                btn.classList.remove('border-4', 'border-indigo-500', 'border-green-500', 'border-yellow-300');
+                if (btn.dataset.theme === themeName) {
+                    // Re-apply border color based on theme for visual selection feedback
+                    const borderColor = themeName === 'theme-green-white' ? 'border-green-500' : 
+                                        (themeName === 'theme-dark' ? 'border-yellow-300' : 'border-indigo-500');
+                    btn.classList.add('border-4', borderColor);
+                }
+            });
+        }
+
+        // --- Game Setup ---
+
+        function startNewGame() {
+            clearErrors();
+            clearSelection();
+            resetTimer();
+            statusEl.textContent = 'Generating new puzzle...';
+            
+            historyStack = [];
+            historyIndex = -1;
+            updateUndoRedoButtons();
+
+            hintsRemaining = 3; 
+
+            solutionGrid = generateSolution();
+            puzzleGrid = createPuzzle(solutionGrid, cluesToKeep); 
+            renderBoard();
+        }
+        
+        function updateBoardInteraction() {
+            // Disable board interaction when paused or modal is open
+            if (isPaused || gameModalEl.classList.contains('flex') || settingsModalEl.classList.contains('flex')) {
+                boardEl.style.pointerEvents = 'none';
+            } else {
+                boardEl.style.pointerEvents = 'auto';
+            }
+            
+            // Toggle disabling of all interactive elements based on pause state
+            newGameBtn.disabled = isPaused;
+            checkBtn.disabled = isPaused;
+            hintBtn.disabled = hintsRemaining <= 0 || isPaused;
+            difficultyBtns.forEach(btn => btn.disabled = isPaused);
+            
+            // Update icon and status for pause
+            pauseIconEl.textContent = isPaused ? '▶️' : '⏸️';
+            if (isPaused) {
+                statusEl.textContent = 'Game Paused. Resume to continue.';
+            } else if (firstMoveMade) {
+                 statusEl.textContent = `Time running: ${timerEl.textContent}`;
+            } else {
+                 statusEl.textContent = 'Ready to play! Select a difficulty.';
+            }
+
+            updateUndoRedoButtons();
+        }
+
+        // --- Event Listeners and Initialization ---
+        
+        difficultyBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const newClues = parseInt(btn.dataset.clues);
+                cluesToKeep = newClues;
+                difficultyBtns.forEach(b => b.classList.remove('ring-4', 'ring-offset-2', 'ring-yellow-500'));
+                btn.classList.add('ring-4', 'ring-offset-2', 'ring-yellow-500');
+                startNewGame();
+                statusEl.textContent = `New ${btn.textContent} game started!`;
+            });
+        });
+
+        themeSelectBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                applyTheme(btn.dataset.theme);
+            });
+        });
+
+        newGameBtn.addEventListener('click', startNewGame);
+        hintBtn.addEventListener('click', handleHint);
+        checkBtn.addEventListener('click', () => {
+            if (isPaused) return;
+            clearErrors();
+            checkErrors(true);
+            checkForGameCompletion();
+        });
+        undoBtn.addEventListener('click', undo);
+        redoBtn.addEventListener('click', redo);
+        pauseBtn.addEventListener('click', togglePause);
+        settingsBtn.addEventListener('click', showSettingsModal);
+        
+        // Handle modal closing
+        gameModalEl.addEventListener('click', (e) => {
+            if (e.target.id === 'game-modal' || e.target.id === 'modal-close-btn') {
+                hideModal(gameModalEl);
+            }
+        });
+        
+        settingsModalEl.addEventListener('click', (e) => {
+             if (e.target.id === 'settings-modal' || e.target.id === 'settings-close-btn') {
+                resumeGame();
+            }
+        });
+
+        // Global click handler to dismiss picker/selection when clicking outside the board
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('#sudoku-board') && !e.target.closest('.picker-container') && !e.target.closest('.difficulty-btn')) {
+                // Ensure selection is cleared only if we click outside the board AND outside the controls
+                if (selectedCell) {
+                    const inputEl = selectedCell.element.querySelector('input');
+                    if (inputEl) inputEl.readOnly = true;
+                    clearSelection();
+                }
+            }
+        });
+
+        // Initial Load
+        document.addEventListener('DOMContentLoaded', () => {
+            // Apply saved theme or default
+            const savedTheme = localStorage.getItem('sudokuTheme') || 'theme-default';
+            applyTheme(savedTheme);
+
+            // Firebase Auth Listener
+            const auth = window.auth;
+            const userIdEl = document.getElementById('user-id');
+            const onAuthStateChangedGlobal = window.onAuthStateChanged; 
+
+            if (auth && onAuthStateChangedGlobal) {
+                onAuthStateChangedGlobal(auth, (user) => {
+                    if (user) {
+                        userIdEl.textContent = user.uid;
+                    } else {
+                        userIdEl.textContent = 'Firebase authentication failed.';
+                    }
+                });
+            } else {
+                userIdEl.textContent = 'Firebase not initialized.';
+            }
+
+            // Start the game immediately on Easy difficulty (pre-select the button)
+            document.querySelector('.difficulty-btn[data-clues="35"]').click();
+        });
+
+    </script>
+</body>
+</html>
